@@ -1,6 +1,6 @@
 [package]
 name = "pitstop-launcher"
-version = "0.1.0"
+version = "0.2.0"
 description = "Launcher gier Steam (macOS przez CrossOver/Wine oraz Windows) z opcjami BeamNG.drive"
 edition = "2021"
 
@@ -8,7 +8,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "5"
@@ -16,6 +16,7 @@ ureq = { version = "2", features = ["json"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 sysinfo = "0.40.5"
+tauri-plugin-autostart = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

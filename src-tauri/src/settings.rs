@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use crate::login::PitstopAccount;
 use std::path::Path;
 
 fn yes() -> bool {
@@ -52,6 +53,41 @@ pub struct Settings {
     /// Sprawdzaj aktualizacje Pitstopa przy starcie.
     #[serde(default = "yes")]
     pub auto_update_check: bool,
+
+    /// Konto Pitstop (logowanie przez Steam). None = niezalogowany.
+    #[serde(default)]
+    pub account: Option<PitstopAccount>,
+    /// Co zrobić z oknem po uruchomieniu gry: "none", "minimize", "close".
+    #[serde(default = "after_launch_default")]
+    pub after_launch: String,
+    /// Pytaj przed zatrzymaniem gry.
+    #[serde(default = "yes")]
+    pub confirm_stop: bool,
+    /// Widok po starcie: "installed" lub "library".
+    #[serde(default = "default_view_default")]
+    pub default_view: String,
+    /// Sortowanie: "recent", "name", "playtime", "size".
+    #[serde(default = "sort_default")]
+    pub sort: String,
+    /// Rozmiar okładek: "s", "m", "l".
+    #[serde(default = "cover_size_default")]
+    pub cover_size: String,
+    /// Id instalacji Steama dla nowych gier ("" = automatycznie).
+    #[serde(default)]
+    pub default_install_source: String,
+}
+
+fn after_launch_default() -> String {
+    "none".into()
+}
+fn default_view_default() -> String {
+    "installed".into()
+}
+fn sort_default() -> String {
+    "recent".into()
+}
+fn cover_size_default() -> String {
+    "m".into()
 }
 
 impl Default for Settings {
@@ -66,6 +102,13 @@ impl Default for Settings {
             friends: Vec::new(),
             language: String::new(),
             auto_update_check: true,
+            account: None,
+            after_launch: after_launch_default(),
+            confirm_stop: true,
+            default_view: default_view_default(),
+            sort: sort_default(),
+            cover_size: cover_size_default(),
+            default_install_source: String::new(),
         }
     }
 }

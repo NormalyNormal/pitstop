@@ -7,6 +7,17 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Ekran logowania -->
+  <section id="login" hidden>
+    <div class="login-card">
+      <div class="brand big"><span class="brand-mark"></span>Pitstop</div>
+      <h1 data-i18n="login.title"></h1>
+      <p class="hint" data-i18n="login.sub"></p>
+      <button class="btn steam big" id="login-btn"><span data-i18n="login.button"></span></button>
+      <div class="hint" id="login-status"></div>
+    </div>
+  </section>
+
   <aside class="sidebar">
     <div class="brand"><span class="brand-mark"></span>Pitstop</div>
     <nav>
@@ -22,7 +33,11 @@
       <div id="source-list"></div>
     </nav>
     <div class="sidebar-foot">
-      <button id="btn-settings" class="nav-item"><span data-i18n="nav.settings"></span></button>
+      <button class="user-chip" id="user-chip" data-settings="account">
+        <img id="user-avatar" alt="">
+        <span id="user-name"></span>
+      </button>
+      <button class="icon-btn" id="btn-settings" data-settings="general" aria-label="Settings">⚙</button>
     </div>
   </aside>
 
@@ -45,60 +60,159 @@
       <h2 class="section-title" id="grid-title"></h2>
       <section id="grid" class="grid"></section>
       <section id="empty" class="empty" hidden></section>
+      <section id="game-page" hidden></section>
     </div>
   </main>
 
-  <div id="drawer-backdrop" hidden></div>
-  <aside id="drawer" class="drawer" aria-hidden="true">
-    <button class="drawer-close" id="drawer-close" aria-label="Close">✕</button>
-    <div id="drawer-body"></div>
-  </aside>
+  <!-- Podgląd zrzutu ekranu -->
+  <div id="lightbox" hidden><img alt=""></div>
 
   <dialog id="settings">
-    <form method="dialog" class="settings-form">
-      <h2 data-i18n="set.title"></h2>
+    <form method="dialog" class="settings-layout">
+      <nav class="settings-tabs">
+        <h2 data-i18n="set.title"></h2>
+        <button type="button" data-tab="general" data-i18n="tab.general"></button>
+        <button type="button" data-tab="account" data-i18n="tab.account"></button>
+        <button type="button" data-tab="library" data-i18n="tab.library"></button>
+        <button type="button" data-tab="downloads" data-i18n="tab.downloads"></button>
+        <button type="button" data-tab="games" data-i18n="tab.games"></button>
+        <button type="button" data-tab="updates" data-i18n="tab.updates"></button>
+        <button type="button" data-tab="about" data-i18n="tab.about"></button>
+      </nav>
 
-      <h3 data-i18n="set.general"></h3>
-      <div class="field inline">
-        <label for="set-lang" data-i18n="set.language"></label>
-        <select id="set-lang">
-          <option value="" data-i18n="set.langAuto"></option>
-          <option value="pl">Polski</option>
-          <option value="en">English</option>
-        </select>
-      </div>
+      <div class="settings-body">
+        <!-- Ogólne -->
+        <section class="tab-pane" data-pane="general">
+          <h3 data-i18n="tab.general"></h3>
+          <div class="field inline">
+            <label for="set-lang" data-i18n="set.language"></label>
+            <select id="set-lang">
+              <option value="" data-i18n="set.langAuto"></option>
+              <option value="pl">Polski</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="field inline">
+            <label for="set-after" data-i18n="set.afterLaunch"></label>
+            <select id="set-after">
+              <option value="none" data-i18n="set.afterNone"></option>
+              <option value="minimize" data-i18n="set.afterMin"></option>
+              <option value="close" data-i18n="set.afterClose"></option>
+            </select>
+          </div>
+          <label class="check"><input type="checkbox" id="set-confirmstop"> <span data-i18n="set.confirmStop"></span></label>
+          <label class="check"><input type="checkbox" id="set-autostart"> <span data-i18n="set.autostart"></span></label>
+        </section>
 
-      <h3 data-i18n="set.apiKey"></h3>
-      <p class="hint" data-i18n-html="set.apiKeyHint"></p>
-      <div class="field"><input id="set-apikey" type="password" data-i18n-ph="set.apiKeyPh" autocomplete="off" spellcheck="false"></div>
+        <!-- Konto -->
+        <section class="tab-pane" data-pane="account">
+          <h3 data-i18n="tab.account"></h3>
+          <div class="account-card">
+            <img id="acc-avatar" alt="">
+            <div>
+              <div class="hint" data-i18n="set.signedInAs"></div>
+              <div class="acc-name" id="acc-name"></div>
+              <div class="hint" id="acc-id"></div>
+            </div>
+            <button type="button" class="btn danger" id="btn-signout" data-i18n="account.signOut"></button>
+          </div>
+          <h3 data-i18n="set.apiKey"></h3>
+          <p class="hint" data-i18n-html="set.apiKeyHint"></p>
+          <div class="field"><input id="set-apikey" type="password" data-i18n-ph="set.apiKeyPh" autocomplete="off" spellcheck="false"></div>
+        </section>
 
-      <h3 data-i18n="set.sources"></h3>
-      <label class="check"><input type="checkbox" id="set-native"> <span data-i18n="set.native"></span></label>
-      <label class="check only-unix"><input type="checkbox" id="set-bottles"> <span data-i18n="set.bottles"></span></label>
+        <!-- Biblioteka -->
+        <section class="tab-pane" data-pane="library">
+          <h3 data-i18n="tab.library"></h3>
+          <div class="field inline">
+            <label for="set-view" data-i18n="set.defaultView"></label>
+            <select id="set-view">
+              <option value="installed" data-i18n="set.viewInstalled"></option>
+              <option value="library" data-i18n="set.viewLibrary"></option>
+            </select>
+          </div>
+          <div class="field inline">
+            <label for="set-sort" data-i18n="set.sort"></label>
+            <select id="set-sort">
+              <option value="recent" data-i18n="set.sortRecent"></option>
+              <option value="name" data-i18n="set.sortName"></option>
+              <option value="playtime" data-i18n="set.sortPlaytime"></option>
+              <option value="size" data-i18n="set.sortSize"></option>
+            </select>
+          </div>
+          <div class="field inline">
+            <label for="set-cover" data-i18n="set.coverSize"></label>
+            <select id="set-cover">
+              <option value="s" data-i18n="set.sizeS"></option>
+              <option value="m" data-i18n="set.sizeM"></option>
+              <option value="l" data-i18n="set.sizeL"></option>
+            </select>
+          </div>
+        </section>
 
-      <div class="only-unix">
-        <h3 data-i18n="set.prefixes"></h3>
-        <p class="hint" data-i18n-html="set.prefixesHint"></p>
-        <div id="prefix-list"></div>
-        <div class="prefix-add">
-          <input id="pf-name" data-i18n-ph="set.pfName">
-          <input id="pf-prefix" data-i18n-ph="set.pfPrefix">
-          <input id="pf-wine" data-i18n-ph="set.pfWine">
-          <button type="button" class="btn" id="pf-add" data-i18n="set.add"></button>
+        <!-- Steam i pobieranie -->
+        <section class="tab-pane" data-pane="downloads">
+          <h3 data-i18n="tab.downloads"></h3>
+          <div class="field inline">
+            <label for="set-installsrc" data-i18n="set.installSource"></label>
+            <select id="set-installsrc"></select>
+          </div>
+          <label class="check"><input type="checkbox" id="set-native"> <span data-i18n="set.native"></span></label>
+          <label class="check only-unix"><input type="checkbox" id="set-bottles"> <span data-i18n="set.bottles"></span></label>
+          <div class="only-unix">
+            <h3 data-i18n="set.prefixes"></h3>
+            <p class="hint" data-i18n-html="set.prefixesHint"></p>
+            <div id="prefix-list"></div>
+            <div class="prefix-add">
+              <input id="pf-name" data-i18n-ph="set.pfName">
+              <input id="pf-prefix" data-i18n-ph="set.pfPrefix">
+              <input id="pf-wine" data-i18n-ph="set.pfWine">
+              <button type="button" class="btn" id="pf-add" data-i18n="set.add"></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Gry -->
+        <section class="tab-pane" data-pane="games">
+          <h3 data-i18n="set.beamDefaults"></h3>
+          <div class="field">
+            <label for="set-gfx" data-i18n="beam.renderer"></label>
+            <select id="set-gfx">
+              <option value="" data-i18n="beam.rendererDefault"></option>
+              <option value="dx11">DirectX 11</option>
+              <option value="vk">Vulkan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="set-beamargs" data-i18n="beam.args"></label>
+            <input id="set-beamargs" data-i18n-ph="beam.argsPh">
+          </div>
+        </section>
+
+        <!-- Aktualizacje -->
+        <section class="tab-pane" data-pane="updates">
+          <h3 data-i18n="tab.updates"></h3>
+          <label class="check"><input type="checkbox" id="set-autoupdate"> <span data-i18n="set.autoUpdate"></span></label>
+          <div class="update-row">
+            <button type="button" class="btn" id="btn-check-updates" data-i18n="set.checkUpdates"></button>
+            <span class="hint" id="update-status"></span>
+          </div>
+          <div class="hint app-version"></div>
+        </section>
+
+        <!-- O aplikacji -->
+        <section class="tab-pane" data-pane="about">
+          <div class="brand big"><span class="brand-mark"></span>Pitstop</div>
+          <div class="hint app-version"></div>
+          <p data-i18n="set.about"></p>
+          <p><a href="#" data-url="https://github.com/NormalyNormal/pitstop" data-i18n="set.repo"></a></p>
+          <button type="button" class="btn danger" id="btn-reset" data-i18n="set.reset"></button>
+        </section>
+
+        <div class="dialog-actions">
+          <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+          <button value="save" class="btn primary" data-i18n="save"></button>
         </div>
-      </div>
-
-      <h3 data-i18n="set.updates"></h3>
-      <label class="check"><input type="checkbox" id="set-autoupdate"> <span data-i18n="set.autoUpdate"></span></label>
-      <div class="update-row">
-        <button type="button" class="btn" id="btn-check-updates" data-i18n="set.checkUpdates"></button>
-        <span class="hint" id="update-status"></span>
-      </div>
-      <div class="hint" id="app-version"></div>
-
-      <div class="dialog-actions">
-        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
-        <button value="save" class="btn primary" id="settings-save" data-i18n="save"></button>
       </div>
     </form>
   </dialog>

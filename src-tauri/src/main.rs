@@ -4,12 +4,15 @@
 mod i18n;
 mod account;
 mod beamng;
+mod login;
+mod store;
 mod running;
 mod settings;
 mod steam;
 mod vdf;
 
 use settings::Settings;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -21,6 +24,8 @@ struct AppState {
     /// Ostatnio wczytana lista zainstalowanych gier (do śledzenia uruchomionych).
     games: Mutex<Vec<steam::Game>>,
     tracker: Mutex<running::Tracker>,
+    /// Opisy gier ze sklepu: (appid, angielski) -> opis.
+    details: Mutex<HashMap<(u32, bool), store::GameDetails>>,
 }
 
 impl AppState {
@@ -174,6 +179,52 @@ async fn stop_game(state: State<'_, AppState>, appid: u32) -> Result<usize, Stri
     }
 }
 
+/// Grafiki gier z lokalnego cache Steama (appid -> ścieżki plików).
+#[tauri::command]
+async fn art_index(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<HashMap<u32, store::Art>, String> {
+    let s = state.snapshot();
+    let dirs = store::librarycache_dirs(&steam::discover(&s));
+    // pozwól interfejsowi wczytywać pliki z tych folderów (protokół asset://)
+    let scope = app.asset_protocol_scope();
+    for d in &dirs {
+        let _ = scope.allow_directory(d, true);
+    }
+    Ok(store::art_index(&dirs))
+}
+
+#[tauri::command]
+async fn remote_art(appids: Vec<u32>) -> Result<HashMap<u32, store::Art>, String> {
+    tauri::async_runtime::spawn_blocking(move || store::remote_art(&appids))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn game_details(state: State<'_, AppState>, appid: u32) -> Result<store::GameDetails, String> {
+    let en = i18n::is_en();
+    if let Some(d) = state.details.lock().unwrap().get(&(appid, en)) {
+        return Ok(d.clone());
+    }
+    let d = tauri::async_runtime::spawn_blocking(move || store::game_details(appid, en))
+        .await
+        .map_err(|e| e.to_string())??;
+    state.details.lock().unwrap().insert((appid, en), d.clone());
+    Ok(d)
+}
+
+/// Logowanie do Pitstopa przez Steam. Zapisuje konto w ustawieniach.
+#[tauri::command]
+async fn steam_login(state: State<'_, AppState>) -> Result<login::PitstopAccount, String> {
+    let acc = tauri::async_runtime::spawn_blocking(|| login::sign_in(|url| open_url(url.to_string())))
+        .await
+        .map_err(|e| e.to_string())??;
+    let mut s = state.snapshot();
+    s.account = Some(acc.clone());
+    s.save(&state.path)?;
+    *state.settings.lock().unwrap() = s;
+    Ok(acc)
+}
+
 #[tauri::command]
 fn set_language(lang: String) {
     i18n::set_language(&lang);
@@ -199,6 +250,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
             let settings = Settings::load(&path);
@@ -207,6 +262,7 @@ fn main() {
                 path,
                 games: Mutex::new(Vec::new()),
                 tracker: Mutex::new(running::Tracker::new()),
+                details: Mutex::new(HashMap::new()),
             });
             Ok(())
         })
@@ -228,7 +284,11 @@ fn main() {
             open_url,
             running_games,
             stop_game,
-            set_language
+            set_language,
+            art_index,
+            remote_art,
+            game_details,
+            steam_login
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pitstop");
