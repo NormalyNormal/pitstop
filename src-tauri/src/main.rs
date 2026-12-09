@@ -94,6 +94,16 @@ async fn list_games(state: State<'_, AppState>) -> Result<Vec<steam::Game>, Stri
 async fn launch_game(state: State<'_, AppState>, source_id: String, appid: u32) -> Result<(), String> {
     let s = state.snapshot();
     let src = find_source(&s, &source_id)?;
+    // Steam dla Windowsa bez zalogowanego konta nie uruchomi żadnej gry: otwieramy go
+    // i mówimy użytkownikowi, żeby się zalogował
+    if !matches!(src.kind, steam::Kind::Native) && !src.has_logged_in_user() {
+        src.launch(None, &[])?;
+        let label = src.label.clone();
+        return Err(tr!(
+            "Steam w „{label}” nie jest zalogowany. Zaloguj się w oknie Steama, które się otwiera (jeśli Pitstop jest na pełnym ekranie, przejdź na pulpit), a potem kliknij Graj jeszcze raz.",
+            "Steam in “{label}” is not signed in. Sign in in the Steam window that is opening (if Pitstop is full screen, switch to the desktop), then click Play again."
+        ));
+    }
     let mut args = if appid == beamng::APPID { beamng::launch_args(&s) } else { Vec::new() };
     if let Some(o) = s.game_options.get(&appid.to_string()) {
         // BeamNG ma własny wybór grafiki (-gfx), więc bierzemy z ustawień gry tylko argumenty

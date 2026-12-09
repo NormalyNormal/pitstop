@@ -186,6 +186,12 @@ impl Source {
     }
 
     /// Uruchamia Steama, a jeśli podano `appid`, także grę (z argumentami).
+    /// Czy w tej instalacji Steama ktoś się kiedyś zalogował (zapamiętane konto).
+    pub fn has_logged_in_user(&self) -> bool {
+        fs::read_to_string(self.steam_root.join("config").join("loginusers.vdf"))
+            .is_ok_and(|t| t.contains("AccountName"))
+    }
+
     pub fn launch(&self, appid: Option<u32>, args: &[String]) -> Result<(), String> {
         let mut steam_args: Vec<String> = Vec::new();
         if let Some(id) = appid {
