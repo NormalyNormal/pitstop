@@ -17,6 +17,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 sysinfo = "0.40.5"
 tauri-plugin-autostart = "2"
+discord-rich-presence = "1.1.0"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

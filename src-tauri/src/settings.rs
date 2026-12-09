@@ -53,6 +53,12 @@ pub struct Settings {
     /// Sprawdzaj aktualizacje Pitstopa przy starcie.
     #[serde(default = "yes")]
     pub auto_update_check: bool,
+    /// Pokazuj Pitstopa i uruchomioną grę jako aktywność na Discordzie.
+    #[serde(default = "yes")]
+    pub discord_presence: bool,
+    /// Application ID z Discord Developer Portal (puste = wbudowane).
+    #[serde(default)]
+    pub discord_client_id: String,
 
     /// Konto Pitstop (logowanie przez Steam). None = niezalogowany.
     #[serde(default)]
@@ -108,6 +114,8 @@ impl Default for Settings {
             friends: Vec::new(),
             language: String::new(),
             auto_update_check: true,
+            discord_presence: true,
+            discord_client_id: String::new(),
             account: None,
             after_launch: after_launch_default(),
             confirm_stop: true,

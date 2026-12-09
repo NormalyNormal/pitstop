@@ -9,6 +9,7 @@ const DEFAULTS = {
   scanNative: true, scanBottles: true, beamngGfx: '', beamngExtraArgs: '',
   language: '', autoUpdateCheck: true, afterLaunch: 'none', confirmStop: true,
   defaultView: 'installed', sort: 'recent', coverSize: 'm', defaultInstallSource: '',
+  discordPresence: true, discordClientId: '',
 };
 
 const state = {
@@ -1092,6 +1093,8 @@ async function openSettings(tab = 'general') {
   $('#set-lang').value = s.language || '';
   $('#set-after').value = s.afterLaunch;
   $('#set-confirmstop').checked = s.confirmStop;
+  $('#set-discord').checked = s.discordPresence;
+  $('#set-discord-id').value = s.discordClientId || '';
   $('#set-apikey').value = s.steamApiKey;
   $('#set-view').value = s.defaultView;
   $('#set-sort').value = s.sort;
@@ -1132,6 +1135,8 @@ async function saveSettingsDialog() {
     language: $('#set-lang').value,
     afterLaunch: $('#set-after').value,
     confirmStop: $('#set-confirmstop').checked,
+    discordPresence: $('#set-discord').checked,
+    discordClientId: $('#set-discord-id').value.replace(/\D/g, ''),
     steamApiKey: $('#set-apikey').value.trim(),
     defaultView: $('#set-view').value,
     sort: $('#set-sort').value,

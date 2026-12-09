@@ -8,6 +8,7 @@ mod login;
 mod steamcmd;
 mod store;
 mod winenv;
+mod presence;
 mod render;
 mod running;
 mod settings;
@@ -65,6 +66,7 @@ fn get_settings(state: State<AppState>) -> Settings {
 #[tauri::command]
 fn save_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
     settings.save(&state.path)?;
+    presence::configure(settings.discord_presence, &settings.discord_client_id);
     *state.settings.lock().unwrap() = settings;
     Ok(())
 }
@@ -224,7 +226,12 @@ fn open_url(url: String) -> Result<(), String> {
 async fn running_games(state: State<'_, AppState>) -> Result<Vec<u32>, String> {
     let games = state.games.lock().unwrap().clone();
     let mut tracker = state.tracker.lock().unwrap();
-    Ok(tracker.scan(&games).into_iter().map(|(appid, _)| appid).collect())
+    let running: Vec<u32> = tracker.scan(&games).into_iter().map(|(appid, _)| appid).collect();
+    presence::set(match running.first().and_then(|id| games.iter().find(|g| g.appid == *id)) {
+        Some(g) => presence::State::Playing { appid: g.appid, name: g.name.clone() },
+        None => presence::State::Browsing,
+    });
+    Ok(running)
 }
 
 #[tauri::command]
@@ -436,6 +443,7 @@ fn main() {
             let path = app.path().app_config_dir()?.join("settings.json");
             winenv::init(app.path().app_data_dir()?.join("windows"));
             let settings = Settings::load(&path);
+            presence::configure(settings.discord_presence, &settings.discord_client_id);
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 path,
