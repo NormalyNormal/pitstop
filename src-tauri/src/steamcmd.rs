@@ -87,7 +87,10 @@ fn wait_code(rx: &Receiver<String>) -> Option<String> {
 /// Logowanie. `on(kind, msg)`: kind = "status" | "need_code" (msg: "email"/"2fa") | "confirm_app".
 pub fn login(user: &str, pass: &str, on: &dyn Fn(&str, String)) -> Result<(), String> {
     let mut cmd = base_cmd()?;
-    cmd.args(["+login", user, pass, "+quit"]);
+    // hasło podajemy dopiero na pytanie SteamCMD: działa ze znakami specjalnymi
+    // i nie widać go na liście procesów
+    cmd.args(["+login", user, "+quit"]);
+    let mut pass_sent = false;
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel();
     *CODE_TX.lock().unwrap() = Some(tx);
@@ -127,10 +130,15 @@ pub fn login(user: &str, pass: &str, on: &dyn Fn(&str, String)) -> Result<(), St
             ok = true;
         } else if low.contains("checking for available update") || low.contains("downloading update") {
             on("status", tr!("Aktualizowanie SteamCMD…", "Updating SteamCMD…"));
-        } else if low.contains("password:") {
-            // SteamCMD prosi o hasło, którego nie podaliśmy w argumentach – nie powinno się zdarzyć
-            error = Some(tr!("SteamCMD poprosił o hasło. Spróbuj ponownie.", "SteamCMD asked for a password. Please try again."));
-            return false;
+        } else if low.ends_with("password:") || low.contains("password: ") {
+            if pass_sent || pass.is_empty() {
+                error = Some(tr!("Nieprawidłowa nazwa konta lub hasło.", "Invalid account name or password."));
+                return false;
+            }
+            pass_sent = true;
+            let _ = writeln!(stdin, "{pass}");
+            let _ = stdin.flush();
+            on("status", tr!("Logowanie…", "Signing in…"));
         }
         true
     });
@@ -295,5 +303,19 @@ mod tests {
         assert_eq!(folder_name("BeamNG.drive", 1), "BeamNG.drive");
         assert_eq!(folder_name("Half-Life 2: Episode One", 1), "Half-Life 2 Episode One");
         assert_eq!(folder_name("???", 7), "App 7");
+    }
+}
+
+#[cfg(test)]
+mod live {
+    /// `cargo test anon_login -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn anon_login() {
+        crate::winenv::init(dirs::data_dir().unwrap().join("app.pitstop.launcher/windows"));
+        let r = super::login("anonymous", "", &|k, m| println!("[{k}] {m}"));
+        println!("result: {r:?}");
+        let r = super::login("pitstop_test_no_such_user_9x7", "zle\"haslo!$;", &|k, m| println!("[{k}] {m}"));
+        println!("result2: {r:?}");
     }
 }
