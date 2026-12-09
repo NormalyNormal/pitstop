@@ -49,6 +49,11 @@
         <button class="btn primary" id="update-install" data-i18n="upd.install"></button>
       </div>
     </div>
+    <div id="download-bar" hidden>
+      <div class="dl-info"><b id="dl-name"></b><span class="hint" id="dl-text"></span></div>
+      <div class="dl-track"><div class="dl-fill" id="dl-fill"></div></div>
+      <button class="btn ghost" id="dl-cancel" data-i18n="dl.cancel"></button>
+    </div>
     <header class="toolbar">
       <input id="search" type="search" data-i18n-ph="search" autocomplete="off">
       <button id="btn-refresh" class="btn ghost" data-i18n="refresh"></button>
@@ -75,6 +80,7 @@
         <button type="button" data-tab="account" data-i18n="tab.account"></button>
         <button type="button" data-tab="library" data-i18n="tab.library"></button>
         <button type="button" data-tab="downloads" data-i18n="tab.downloads"></button>
+        <button type="button" data-tab="windows" data-i18n="tab.windows"></button>
         <button type="button" data-tab="games" data-i18n="tab.games"></button>
         <button type="button" data-tab="updates" data-i18n="tab.updates"></button>
         <button type="button" data-tab="about" data-i18n="tab.about"></button>
@@ -116,6 +122,10 @@
             </div>
             <button type="button" class="btn danger" id="btn-signout" data-i18n="account.signOut"></button>
           </div>
+          <h3 data-i18n="scmd.title"></h3>
+          <p class="hint" data-i18n="scmd.hint"></p>
+          <div id="scmd-box"></div>
+
           <h3 data-i18n="set.apiKey"></h3>
           <p class="hint" data-i18n-html="set.apiKeyHint"></p>
           <div class="field"><input id="set-apikey" type="password" data-i18n-ph="set.apiKeyPh" autocomplete="off" spellcheck="false"></div>
@@ -172,6 +182,23 @@
           </div>
         </section>
 
+        <!-- Windows (Wine) -->
+        <section class="tab-pane" data-pane="windows">
+          <h3 data-i18n="env.title"></h3>
+          <p class="hint only-unix" data-i18n="env.hint"></p>
+          <p class="hint only-win" data-i18n="env.hintWin"></p>
+          <ul class="env-list" id="env-list"></ul>
+          <div class="env-progress" id="env-progress" hidden>
+            <div class="dl-track"><div class="dl-fill" id="env-fill"></div></div>
+            <div class="hint" id="env-msg"></div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn primary" id="btn-env-setup"></button>
+            <button type="button" class="btn ghost" id="btn-env-folder" data-i18n="env.openFolder"></button>
+          </div>
+          <p class="hint only-unix" data-i18n="env.steamLoginHint"></p>
+        </section>
+
         <!-- Gry -->
         <section class="tab-pane" data-pane="games">
           <h3 data-i18n="set.beamDefaults"></h3>
@@ -225,6 +252,18 @@
       <div class="dialog-actions">
         <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
         <button type="button" class="btn primary" id="friend-ok" data-i18n="set.add"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="guard">
+    <form method="dialog" class="settings-form">
+      <h2 data-i18n="guard.title"></h2>
+      <p class="hint" id="guard-text"></p>
+      <div class="field"><input id="guard-input" autocomplete="one-time-code" spellcheck="false" maxlength="10"></div>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn ghost" data-i18n="cancel"></button>
+        <button value="ok" class="btn primary" data-i18n="guard.send"></button>
       </div>
     </form>
   </dialog>

@@ -75,6 +75,12 @@ pub struct Settings {
     /// Id instalacji Steama dla nowych gier ("" = automatycznie).
     #[serde(default)]
     pub default_install_source: String,
+    /// Konto Steam zalogowane w SteamCMD (bez hasła – sesję trzyma SteamCMD).
+    #[serde(default)]
+    pub steamcmd_user: String,
+    /// Ustawienia renderowania per gra (klucz: appid jako tekst).
+    #[serde(default)]
+    pub game_options: std::collections::HashMap<String, crate::render::GameOptions>,
 }
 
 fn after_launch_default() -> String {
@@ -109,6 +115,8 @@ impl Default for Settings {
             sort: sort_default(),
             cover_size: cover_size_default(),
             default_install_source: String::new(),
+            steamcmd_user: String::new(),
+            game_options: Default::default(),
         }
     }
 }

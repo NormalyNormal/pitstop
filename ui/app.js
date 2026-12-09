@@ -26,6 +26,8 @@ const state = {
   localArt: {},          // appid -> ścieżki grafik z dysku (cache Steama)
   remoteArt: {},         // appid -> adresy grafik ze sklepu Steam (lub null)
   details: {},           // appid -> opis ze sklepu | { error }
+  env: null,             // stan wbudowanego środowiska Windows (Wine + SteamCMD)
+  download: null,        // { appid, name, phase, pct, done, total } aktualnego pobierania
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -214,7 +216,10 @@ function pickInstallSource() {
   const chosen = state.sources.find((s) => s.id === state.settings.defaultInstallSource);
   if (chosen) return chosen;
   // Na Macu gry tylko na Windowsa (np. BeamNG) instalujemy w Steamie z CrossOver/Wine.
-  if (state.platform === 'macos') return state.sources.find((s) => s.kind !== 'native') ?? state.sources[0];
+  if (state.platform === 'macos') {
+    return state.sources.find((s) => s.id === 'pitstop')
+      ?? state.sources.find((s) => s.kind !== 'native') ?? state.sources[0];
+  }
   return state.sources[0];
 }
 
@@ -418,7 +423,9 @@ function renderInstalledGrid() {
   if (state.query) return setEmpty(`<h3>${t('empty.noResults', { q: esc(state.query) })}</h3>`);
   if (state.sources.length === 0) {
     return setEmpty(state.platform === 'macos'
-      ? `<h3>${t('empty.noWinSteam.title')}</h3>${t('empty.noWinSteam.body')}`
+      ? `<h3>${t('empty.noWinSteam.title')}</h3>
+         <p><button class="btn primary big" data-settings="windows">${t('env.setupCta')}</button></p>
+         ${t('empty.noWinSteam.body')}`
       : t('empty.noSteam'));
   }
   setEmpty(`<h3>${t('empty.noGames.title')}</h3>
@@ -469,6 +476,8 @@ function renderLibrary() {
       action = playButton(inst);
       badge = runningBadge(g.appid) || t('installedBadge');
       badgeOk = true;
+    } else if (downloadBadge(g.appid)) {
+      action = `<button class="play wait" disabled>${downloadBadge(g.appid)}</button>`;
     } else if (v.mine || owned.has(g.appid)) {
       action = `<button class="play alt" data-install="${g.appid}">${t('game.download')}</button>`;
       if (!v.mine) badge = t('ownedBadge');
@@ -528,6 +537,10 @@ function gameActionsHtml(appid) {
   }
   const owned = ownedEntry(appid);
   const canInstall = myOwnedSet().has(appid) || owned?.mine;
+  if (downloadBadge(appid)) {
+    return `<button class="btn primary big wait" disabled>${downloadBadge(appid)}</button>
+      <button class="btn" id="gp-cancel" data-canceldl="1">${t('dl.cancel')}</button>`;
+  }
   if (canInstall && state.sources.length) {
     const preferred = pickInstallSource();
     const opts = state.sources.map((s) => `<option value="${esc(s.id)}" ${s === preferred ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
@@ -622,6 +635,7 @@ function renderGame() {
       <div>
         <div class="gp-actions" id="gp-actions">${gameActionsHtml(appid)}</div>
         <div class="gp-stats" id="gp-stats">${gameStatsHtml(appid)}</div>
+        ${inst ? '<div id="gp-render"></div>' : ''}
         ${details}
       </div>
     </div>`;
@@ -634,6 +648,60 @@ function renderGame() {
     };
   }
   if (inst && appid === BEAMNG && $('#d-extra')) renderBeamPanel(inst);
+  if (inst) renderRenderPanel(inst);
+}
+
+/* ---------------- Renderowanie (per gra) ---------------- */
+
+async function renderRenderPanel(inst) {
+  const box = $('#gp-render');
+  if (!box) return;
+  let info;
+  try {
+    info = await invoke('get_game_options', { sourceId: inst.sourceId, appid: inst.appid });
+  } catch { return; }
+  if (state.view.type !== 'game' || state.view.appid !== inst.appid || !$('#gp-render')) return;
+  const o = info.options;
+  const isBeam = inst.appid === BEAMNG;
+  const opt = (v, label, cur) => `<option value="${v}" ${(cur || 'auto') === v ? 'selected' : ''}>${label}</option>`;
+  box.innerHTML = `
+    <details class="panel gp-render" ${o.renderer || o.wineBackend || o.args ? 'open' : ''}>
+      <summary><h3>${t('render.title')}</h3></summary>
+      <div class="gp-render-grid">
+        ${isBeam ? `<p class="hint">${t('render.beamHint')}</p>` : `
+        <label class="field"><span>${t('render.api')}</span>
+          <select id="r-api">
+            ${opt('auto', t('render.auto'), o.renderer)}
+            ${opt('dx11', 'DirectX 11', o.renderer)}
+            ${opt('dx12', 'DirectX 12', o.renderer)}
+            ${opt('vulkan', 'Vulkan', o.renderer)}
+            ${opt('opengl', 'OpenGL', o.renderer)}
+          </select></label>`}
+        ${info.wineBackendSupported ? `
+        <label class="field"><span>${t('render.wine')}</span>
+          <select id="r-wine">
+            ${opt('auto', t('render.auto'), o.wineBackend)}
+            ${opt('gl', 'WineD3D · OpenGL', o.wineBackend)}
+            ${opt('vulkan', 'WineD3D · Vulkan (MoltenVK)', o.wineBackend)}
+          </select></label>` : ''}
+        <label class="field wide"><span>${t('render.args')}</span>
+          <input id="r-args" spellcheck="false" placeholder="-windowed -novid" value="${esc(o.args || '')}"></label>
+      </div>
+      <p class="hint">${t('render.hint')}</p>
+    </details>`;
+  const save = async () => {
+    const options = {
+      renderer: $('#r-api') && $('#r-api').value !== 'auto' ? $('#r-api').value : '',
+      wineBackend: $('#r-wine') && $('#r-wine').value !== 'auto' ? $('#r-wine').value : '',
+      args: $('#r-args').value.trim(),
+    };
+    try {
+      await call('set_game_options', { sourceId: inst.sourceId, appid: inst.appid, options });
+      toast(t('render.saved'));
+    } catch { /* toast z błędem */ }
+  };
+  box.querySelectorAll('select').forEach((el) => { el.onchange = save; });
+  $('#r-args').onchange = save;
 }
 
 /* ---------------- Akcje ---------------- */
@@ -670,11 +738,90 @@ async function stop(appid) {
   pollRunning();
 }
 
+/** Czy grę do tej instalacji Steama można pobrać przez SteamCMD (bez okna Steama). */
+function canUseSteamCmd(src) {
+  if (!state.settings.steamcmdUser || !state.env?.steamcmd) return false;
+  // na Macu natywny Steam nie uruchomi gier na Windowsa
+  return state.platform === 'windows' || src.kind !== 'native';
+}
+
+function gameName(appid) {
+  return installedByAppid(appid)?.name || ownedEntry(appid)?.name
+    || (state.details[appid] && !state.details[appid].error && state.details[appid].name) || `App ${appid}`;
+}
+
 async function install(appid, sourceId) {
   const src = sourceId ? state.sources.find((s) => s.id === sourceId) : pickInstallSource();
-  if (!src) { toast(t('toast.noInstallSource'), 'error'); return; }
+  if (!src) {
+    toast(t('toast.noInstallSource'), 'error');
+    if (state.platform !== 'windows') openSettings('windows');
+    return;
+  }
+  if (canUseSteamCmd(src)) {
+    const name = gameName(appid);
+    state.download = { appid, name, phase: 'starting', pct: -1, done: 0, total: 0 };
+    renderDownload();
+    try {
+      await call('download_game', { appid, name, sourceId: src.id });
+    } catch { state.download = null; renderDownload(); }
+    return;
+  }
   toast(t('toast.installing', { source: src.label }));
   await call('install_game', { sourceId: src.id, appid });
+}
+
+/* ---------------- Pasek pobierania ---------------- */
+
+function downloadLabel(d) {
+  if (d.phase === 'downloading' || d.phase === 'verifying') {
+    const mb = (b) => (b / 1e6).toLocaleString(LANG, { maximumFractionDigits: 0 });
+    const pct = d.pct >= 0 ? `${d.pct.toLocaleString(LANG, { maximumFractionDigits: 1 })}%` : '';
+    return `${t(`dl.${d.phase}`)} ${pct}${d.total ? ` · ${mb(d.done)} / ${mb(d.total)} MB` : ''}`;
+  }
+  return t(`dl.${d.phase}`) || '';
+}
+
+function downloadBadge(appid) {
+  const d = state.download;
+  if (!d || d.appid !== appid) return null;
+  return t('dl.busy', { p: d.pct >= 0 ? `${Math.floor(d.pct)}%` : '…' });
+}
+
+function renderDownload() {
+  const d = state.download;
+  $('#download-bar').hidden = !d;
+  if (!d) return;
+  $('#dl-name').textContent = d.name;
+  $('#dl-text').textContent = downloadLabel(d);
+  const fill = $('#dl-fill');
+  fill.classList.toggle('indeterminate', !(d.pct >= 0));
+  fill.style.width = d.pct >= 0 ? `${d.pct}%` : '';
+}
+
+function onDownloadEvent(ev) {
+  const d = ev.payload;
+  if (d.phase === 'done') {
+    state.download = null;
+    toast(t('dl.done', { name: d.name }));
+    refresh();
+  } else if (d.phase === 'cancelled') {
+    state.download = null;
+    toast(t('dl.cancelled'));
+  } else if (d.phase === 'error') {
+    state.download = null;
+    toast(t('dl.error', { name: d.name, e: d.error }), 'error');
+  } else {
+    const prev = state.download;
+    state.download = d;
+    renderDownload();
+    // przy zmianie procentu odśwież tylko przycisk na stronie gry / okładce
+    if (!prev || Math.floor(prev.pct) !== Math.floor(d.pct) || prev.phase !== d.phase) {
+      if (state.view.type === 'game') refreshGameActions(); else render();
+    }
+    return;
+  }
+  renderDownload();
+  if (state.view.type === 'game') refreshGameActions(); else render();
 }
 
 async function saveSettings(patch) {
@@ -825,6 +972,116 @@ function renderPrefixes() {
     </div>`).join('') || `<div class="hint">${t('set.noPrefixes')}</div>`;
 }
 
+/* ---------------- Środowisko Windows (zakładka ustawień) ---------------- */
+
+async function loadEnv() {
+  try { state.env = await invoke('env_status'); } catch { state.env = null; }
+}
+
+function renderEnvTab() {
+  const e = state.env;
+  if (!e) return;
+  const item = (label, ok, extra = '') => `<li><span>${label}</span>
+    <span class="${ok ? 'ok' : 'no'}">${ok ? `✓ ${extra || t('env.ok')}` : t('env.missing')}</span></li>`;
+  $('#env-list').innerHTML = (e.needsWine ? [
+    state.platform === 'macos' ? item(t('env.rosetta'), e.rosetta) : '',
+    item(t('env.wine'), !!e.wine, e.wine || ''),
+    item(t('env.prefix'), e.prefix),
+    item(t('env.steam'), e.steam),
+  ] : []).concat(item(t('env.steamcmd'), e.steamcmd)).join('');
+  const btn = $('#btn-env-setup');
+  btn.textContent = e.ready ? t('env.repair') : t('env.install');
+  btn.classList.toggle('primary', !e.ready);
+}
+
+let envBusy = false;
+async function setupEnv() {
+  if (envBusy) return;
+  envBusy = true;
+  const btn = $('#btn-env-setup');
+  btn.disabled = true;
+  $('#env-progress').hidden = false;
+  try {
+    await call('env_setup');
+    toast(t('env.ready'));
+  } catch { /* błąd pokazany w toaście */ } finally {
+    envBusy = false;
+    btn.disabled = false;
+    await loadEnv();
+    renderEnvTab();
+    renderScmdBox();
+    refresh();
+  }
+}
+
+function onEnvEvent(ev) {
+  const { pct, msg } = ev.payload;
+  $('#env-progress').hidden = false;
+  $('#env-msg').textContent = msg;
+  const fill = $('#env-fill');
+  fill.classList.toggle('indeterminate', !(pct >= 0));
+  fill.style.width = pct >= 0 ? `${pct}%` : '';
+}
+
+/* ---------------- Logowanie do SteamCMD ---------------- */
+
+function renderScmdBox() {
+  const box = $('#scmd-box');
+  const user = state.settings.steamcmdUser;
+  if (!state.env?.steamcmd) {
+    box.innerHTML = `<p class="hint">${t('scmd.needEnv')}</p>
+      <button type="button" class="btn" data-tab="windows">${t('tab.windows')}</button>`;
+    return;
+  }
+  if (user && !box.dataset.edit) {
+    box.innerHTML = `<div class="account-card"><div><b>${t('scmd.signedIn', { user: esc(user) })}</b></div>
+      <button type="button" class="btn" id="scmd-change">${t('scmd.change')}</button></div>`;
+    $('#scmd-change').onclick = () => { box.dataset.edit = '1'; renderScmdBox(); };
+    return;
+  }
+  box.innerHTML = `<div class="scmd-form">
+      <input id="scmd-user" placeholder="${t('scmd.user')}" autocomplete="username" spellcheck="false" value="${esc(user)}">
+      <input id="scmd-pass" type="password" placeholder="${t('scmd.pass')}" autocomplete="current-password">
+      <button type="button" class="btn primary" id="scmd-login">${t('scmd.login')}</button>
+      <div class="hint" id="scmd-status"></div>
+    </div>`;
+  $('#scmd-login').onclick = steamcmdLogin;
+}
+
+async function steamcmdLogin() {
+  const user = $('#scmd-user').value.trim();
+  const passEl = $('#scmd-pass');
+  if (!user || !passEl.value) return;
+  const btn = $('#scmd-login');
+  btn.disabled = true;
+  try {
+    await call('steamcmd_login', { user, pass: passEl.value });
+    state.settings.steamcmdUser = user;
+    delete $('#scmd-box').dataset.edit;
+    toast(t('scmd.ok'));
+  } catch (e) {
+    const st = $('#scmd-status');
+    if (st) st.textContent = String(e);
+  } finally {
+    passEl.value = '';
+    btn.disabled = false;
+    renderScmdBox();
+  }
+}
+
+function onSteamCmdEvent(ev) {
+  const { kind, msg } = ev.payload;
+  const st = $('#scmd-status');
+  if (kind === 'status' && st) st.textContent = msg;
+  if (kind === 'confirm_app' && st) st.textContent = t('scmd.confirmApp');
+  if (kind === 'need_code') {
+    $('#guard-text').textContent = msg === '2fa' ? t('guard.2fa') : t('guard.email');
+    $('#guard-input').value = '';
+    $('#guard').showModal();
+    $('#guard-input').focus();
+  }
+}
+
 function showTab(tab) {
   $$('.settings-tabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.tab-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
@@ -857,6 +1114,10 @@ async function openSettings(tab = 'general') {
 
   draftPrefixes = s.winePrefixes.map((p) => ({ ...p }));
   renderPrefixes();
+  delete $('#scmd-box').dataset.edit;
+  await loadEnv();
+  renderEnvTab();
+  renderScmdBox();
   try { autostartWas = await window.__TAURI__.autostart.isEnabled(); } catch { autostartWas = false; }
   $('#set-autostart').checked = autostartWas;
   showTab(tab);
@@ -970,7 +1231,7 @@ function requireLogin() {
 
 function bind() {
   document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play],[data-stop],[data-install],[data-store],[data-url],[data-folder],[data-back],[data-game],[data-filter],[data-lib],[data-libfilter],[data-steam],[data-rm],[data-rmfriend],[data-settings],[data-tab],.gp-shots img');
+    const el = e.target.closest('[data-play],[data-stop],[data-install],[data-store],[data-url],[data-folder],[data-back],[data-game],[data-filter],[data-lib],[data-libfilter],[data-steam],[data-rm],[data-rmfriend],[data-settings],[data-tab],[data-canceldl],.gp-shots img');
     if (!el) return;
     const d = el.dataset;
     if (d.play) { e.stopPropagation(); play(Number(d.play), d.src); return; }
@@ -984,6 +1245,7 @@ function bind() {
     if (d.url) { e.preventDefault(); e.stopPropagation(); call('open_url', { url: d.url }); return; }
     if (d.folder) { const g = installedByAppid(Number(d.folder)); if (g) call('open_path', { path: g.installDir }); return; }
     if (d.back) { goBack(); return; }
+    if (d.canceldl) { invoke('cancel_download'); return; }
     if (d.full) { const lb = $('#lightbox'); lb.querySelector('img').src = d.full; lb.hidden = false; return; }
     if (d.game) { openGame(Number(d.game)); return; }
     if (d.filter) { state.view = { type: 'installed', source: d.filter }; render(); return; }
@@ -1027,6 +1289,13 @@ function bind() {
   $('#update-install').onclick = installUpdate;
   $('#update-later').onclick = () => { $('#update-bar').hidden = true; };
   $('#btn-signout').onclick = signOut;
+  $('#btn-env-setup').onclick = setupEnv;
+  $('#btn-env-folder').onclick = () => state.env?.root && call('open_path', { path: state.env.root });
+  $('#dl-cancel').onclick = () => invoke('cancel_download');
+  $('#guard').addEventListener('close', () => {
+    const code = $('#guard-input').value.trim();
+    invoke('steamcmd_code', { code: $('#guard').returnValue === 'ok' ? code : '' }).catch(() => {});
+  });
   $('#btn-reset').onclick = resetSettings;
 
   $('#pf-add').onclick = () => {
@@ -1053,6 +1322,11 @@ async function init() {
   await applyLanguage();
   if (!state.settings.account) await requireLogin();
   bind();
+  const { listen } = window.__TAURI__.event;
+  listen('download', onDownloadEvent);
+  listen('env-setup', onEnvEvent);
+  listen('steamcmd', onSteamCmdEvent);
+  await loadEnv();
   await refresh();
   if (state.settings.defaultView === 'library' && myAccounts()[0]) openLibrary(myAccounts()[0].steamid);
   setInterval(pollRunning, 2500);

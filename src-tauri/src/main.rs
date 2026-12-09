@@ -5,7 +5,10 @@ mod i18n;
 mod account;
 mod beamng;
 mod login;
+mod steamcmd;
 mod store;
+mod winenv;
+mod render;
 mod running;
 mod settings;
 mod steam;
@@ -16,7 +19,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use serde::Serialize;
+use tauri::{Emitter, Manager, State};
 
 struct AppState {
     settings: Mutex<Settings>,
@@ -88,8 +92,62 @@ async fn list_games(state: State<'_, AppState>) -> Result<Vec<steam::Game>, Stri
 async fn launch_game(state: State<'_, AppState>, source_id: String, appid: u32) -> Result<(), String> {
     let s = state.snapshot();
     let src = find_source(&s, &source_id)?;
-    let args = if appid == beamng::APPID { beamng::launch_args(&s) } else { Vec::new() };
+    let mut args = if appid == beamng::APPID { beamng::launch_args(&s) } else { Vec::new() };
+    if let Some(o) = s.game_options.get(&appid.to_string()) {
+        // BeamNG ma własny wybór grafiki (-gfx), więc bierzemy z ustawień gry tylko argumenty
+        if appid == beamng::APPID {
+            args.extend(render::split_args(&o.args));
+        } else {
+            args.extend(render::launch_args(o));
+        }
+    }
     src.launch(Some(appid), &args)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GameOptionsInfo {
+    options: render::GameOptions,
+    wine_backend_supported: bool,
+}
+
+#[tauri::command]
+async fn get_game_options(state: State<'_, AppState>, source_id: String, appid: u32) -> Result<GameOptionsInfo, String> {
+    let s = state.snapshot();
+    let src = find_source(&s, &source_id)?;
+    Ok(GameOptionsInfo {
+        options: s.game_options.get(&appid.to_string()).cloned().unwrap_or_default(),
+        wine_backend_supported: render::supports_wine_backend(&src),
+    })
+}
+
+#[tauri::command]
+async fn set_game_options(
+    state: State<'_, AppState>,
+    source_id: String,
+    appid: u32,
+    options: render::GameOptions,
+) -> Result<(), String> {
+    let mut s = state.snapshot();
+    let src = find_source(&s, &source_id)?;
+    let prev = s.game_options.get(&appid.to_string()).cloned().unwrap_or_default();
+    if prev.wine_backend != options.wine_backend {
+        if let Some(g) = src.games().into_iter().find(|g| g.appid == appid) {
+            let dir = PathBuf::from(g.install_dir);
+            let backend = options.wine_backend.clone();
+            tauri::async_runtime::spawn_blocking(move || render::apply_wine_backend(&src, &dir, &backend))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
+    }
+    if options == render::GameOptions::default() {
+        s.game_options.remove(&appid.to_string());
+    } else {
+        s.game_options.insert(appid.to_string(), options);
+    }
+    s.save(&state.path)?;
+    *state.settings.lock().unwrap() = s;
+    Ok(())
 }
 
 #[tauri::command]
@@ -225,6 +283,126 @@ async fn steam_login(state: State<'_, AppState>) -> Result<login::PitstopAccount
     Ok(acc)
 }
 
+/* ---------------- Środowisko Windows i SteamCMD ---------------- */
+
+#[tauri::command]
+async fn env_status() -> Result<winenv::EnvStatus, String> {
+    Ok(winenv::status())
+}
+
+#[derive(Serialize, Clone)]
+struct EnvProgress {
+    step: String,
+    pct: f64,
+    msg: String,
+}
+
+#[tauri::command]
+async fn env_setup(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        winenv::setup(&|step, pct, msg| {
+            let _ = app.emit("env-setup", EnvProgress { step: step.into(), pct, msg });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize, Clone)]
+struct LoginEvent {
+    kind: String,
+    msg: String,
+}
+
+#[tauri::command]
+async fn steamcmd_login(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    user: String,
+    pass: String,
+) -> Result<(), String> {
+    let u = user.trim().to_string();
+    let uu = u.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        steamcmd::login(&uu, &pass, &|kind, msg| {
+            let _ = app.emit("steamcmd", LoginEvent { kind: kind.into(), msg });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let mut s = state.snapshot();
+    s.steamcmd_user = u;
+    s.save(&state.path)?;
+    *state.settings.lock().unwrap() = s;
+    Ok(())
+}
+
+#[tauri::command]
+fn steamcmd_code(code: String) -> Result<(), String> {
+    steamcmd::submit_code(code)
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadEvent {
+    appid: u32,
+    name: String,
+    phase: String,
+    pct: f64,
+    done: u64,
+    total: u64,
+    error: String,
+}
+
+/// Pobiera grę przez SteamCMD prosto do biblioteki wybranej instalacji Steama.
+#[tauri::command]
+async fn download_game(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    appid: u32,
+    name: String,
+    source_id: String,
+) -> Result<(), String> {
+    let s = state.snapshot();
+    if s.steamcmd_user.is_empty() {
+        return Err(tr!("Zaloguj się do SteamCMD w Ustawieniach → Konto.", "Sign in to SteamCMD in Settings → Account."));
+    }
+    if steamcmd::is_downloading() {
+        return Err(tr!("Trwa już inne pobieranie.", "Another download is already running."));
+    }
+    let src = find_source(&s, &source_id)?;
+    let library = src.steam_root.clone();
+    let folder = steamcmd::folder_name(&name, appid);
+    let install_dir = library.join("steamapps/common").join(&folder);
+    let user = s.steamcmd_user.clone();
+    std::thread::spawn(move || {
+        let ev = |phase: &str, pct: f64, done: u64, total: u64, error: String| {
+            let _ = app.emit(
+                "download",
+                DownloadEvent { appid, name: name.clone(), phase: phase.into(), pct, done, total, error },
+            );
+        };
+        let last_total = std::cell::Cell::new(0u64);
+        let result = steamcmd::download(&user, appid, &install_dir, &|phase, pct, done, total| {
+            if total > 0 {
+                last_total.set(total);
+            }
+            ev(phase, pct, done, total, String::new());
+        });
+        match result.and_then(|_| steamcmd::finalize(&library, &folder, appid, &name, last_total.get())) {
+            Ok(()) => ev("done", 100.0, last_total.get(), last_total.get(), String::new()),
+            Err(e) if e == "cancelled" => ev("cancelled", 0.0, 0, 0, String::new()),
+            Err(e) => ev("error", 0.0, 0, 0, e),
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_download() -> bool {
+    steamcmd::cancel()
+}
+
 #[tauri::command]
 fn set_language(lang: String) {
     i18n::set_language(&lang);
@@ -256,6 +434,7 @@ fn main() {
         ))
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
+            winenv::init(app.path().app_data_dir()?.join("windows"));
             let settings = Settings::load(&path);
             app.manage(AppState {
                 settings: Mutex::new(settings),
@@ -288,7 +467,15 @@ fn main() {
             art_index,
             remote_art,
             game_details,
-            steam_login
+            steam_login,
+            env_status,
+            env_setup,
+            steamcmd_login,
+            steamcmd_code,
+            download_game,
+            cancel_download,
+            get_game_options,
+            set_game_options
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pitstop");

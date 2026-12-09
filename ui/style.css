@@ -478,3 +478,38 @@ dialog#settings { width: min(820px, 94vw); }
 
 .gp-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gp-hero-img.wide { object-fit: cover; }
+
+/* ---------- Pobieranie i środowisko Windows ---------- */
+#download-bar {
+  display: grid; grid-template-columns: minmax(180px, 280px) 1fr auto; align-items: center; gap: 14px;
+  padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.dl-info { display: flex; flex-direction: column; min-width: 0; }
+.dl-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-track { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.dl-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #ffcc4d); transition: width .3s ease; }
+.dl-fill.indeterminate { width: 35%; animation: indet 1.2s ease-in-out infinite; }
+@keyframes indet { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+.env-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+.env-list li { display: flex; justify-content: space-between; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.env-list .ok { color: #7fe0a6; }
+.env-list .no { color: var(--muted); }
+.env-progress { margin: 6px 0 14px; display: grid; gap: 6px; }
+.scmd-form { display: grid; gap: 8px; margin-bottom: 6px; }
+.scmd-form input { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; outline: none; }
+.scmd-form input:focus { border-color: var(--accent); }
+body:not([data-platform="windows"]) .only-win { display: none; }
+#guard-input { font-size: 22px; letter-spacing: 6px; text-align: center; text-transform: uppercase; }
+
+/* ---------- Renderowanie per gra ---------- */
+.gp-render { margin: 14px 0 4px; }
+.gp-render summary { cursor: pointer; list-style: none; }
+.gp-render summary::-webkit-details-marker { display: none; }
+.gp-render summary h3 { display: inline; margin: 0; }
+.gp-render summary h3::after { content: ' ▾'; color: var(--muted); font-size: 12px; }
+.gp-render:not([open]) summary h3::after { content: ' ▸'; }
+.gp-render-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; margin-top: 12px; }
+.gp-render-grid .wide { grid-column: 1 / -1; }
+.gp-render .field { display: grid; gap: 5px; font-size: 13px; }
+.gp-render select, .gp-render input { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; color: inherit; outline: none; }
+.gp-render select:focus, .gp-render input:focus { border-color: var(--accent); }

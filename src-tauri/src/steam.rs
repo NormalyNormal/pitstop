@@ -355,6 +355,19 @@ pub fn discover(settings: &Settings) -> Vec<Source> {
         }
     }
 
+    // Wbudowane środowisko Windows Pitstopa (Wine + Steam dla Windowsa)
+    if let (Some(prefix), Some(wine)) = (crate::winenv::prefix(), crate::winenv::wine_bin()) {
+        if let Some((root, exe)) = steam_in_prefix(&prefix) {
+            sources.push(Source {
+                id: "pitstop".into(),
+                label: "Pitstop · Windows".into(),
+                kind: Kind::Wine { prefix, wine },
+                steam_root: root,
+                steam_exe_win: exe,
+            });
+        }
+    }
+
     if settings.scan_bottles && !cfg!(target_os = "windows") {
         if let Some(home) = dirs::home_dir() {
             // CrossOver
