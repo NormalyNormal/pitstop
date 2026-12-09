@@ -1,6 +1,6 @@
 [package]
 name = "pitstop-launcher"
-version = "0.2.0"
+version = "0.3.0"
 description = "Launcher gier Steam (macOS przez CrossOver/Wine oraz Windows) z opcjami BeamNG.drive"
 edition = "2021"
 
