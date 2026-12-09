@@ -10,8 +10,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Application ID aplikacji „Pitstop” w Discord Developer Portal.
-/// Puste = trzeba podać własne w Ustawieniach.
-pub const DEFAULT_CLIENT_ID: &str = "";
+/// Można je nadpisać w Ustawieniach → Ogólne → Discord.
+pub const DEFAULT_CLIENT_ID: &str = "1580244021811617853";
 
 const PITSTOP_ICON: &str = "https://raw.githubusercontent.com/NormalyNormal/pitstop/main/src-tauri/icons/128x128@2x.png";
 const PITSTOP_URL: &str = "https://github.com/NormalyNormal/pitstop";

@@ -573,12 +573,12 @@ Object.assign(I18N.en, {
 Object.assign(I18N.pl, {
   'discord.title': 'Discord',
   'discord.enable': 'Pokazuj Pitstopa i grę, w którą grasz, jako aktywność na Discordzie',
-  'discord.appId': 'Application ID aplikacji na Discordzie',
-  'discord.hint': 'Utwórz aplikację o nazwie <b>Pitstop</b> na <a href="#" data-url="https://discord.com/developers/applications">discord.com/developers</a> i wklej tu jej Application ID. Discord musi być uruchomiony na tym komputerze.',
+  'discord.appId': 'Własne Application ID (opcjonalnie)',
+  'discord.hint': 'Zostaw puste, żeby używać wbudowanej aplikacji Pitstop. Discord musi być uruchomiony na tym komputerze.',
 });
 Object.assign(I18N.en, {
   'discord.title': 'Discord',
   'discord.enable': 'Show Pitstop and the game you are playing as your Discord activity',
-  'discord.appId': 'Discord application ID',
-  'discord.hint': 'Create an application named <b>Pitstop</b> at <a href="#" data-url="https://discord.com/developers/applications">discord.com/developers</a> and paste its Application ID here. Discord has to be running on this computer.',
+  'discord.appId': 'Custom application ID (optional)',
+  'discord.hint': 'Leave empty to use the built-in Pitstop application. Discord has to be running on this computer.',
 });
