@@ -117,6 +117,7 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             continue;
         }
         if client.is_none() {
+            link_sandboxed_discord();
             let mut c = DiscordIpcClient::new(&client_id);
             if c.connect().is_err() {
                 continue; // Discord nie działa – spróbujemy za 15 s
@@ -135,6 +136,35 @@ fn worker(rx: mpsc::Receiver<Msg>) {
         }
     }
 }
+
+/// Linux: Discord z Flatpaka lub Snapa tworzy gniazdo w swoim podfolderze
+/// ($XDG_RUNTIME_DIR/app/com.discordapp.Discord/discord-ipc-0), a biblioteka szuka go
+/// bezpośrednio w $XDG_RUNTIME_DIR. Dowiązanie symboliczne łączy jedno z drugim.
+#[cfg(target_os = "linux")]
+fn link_sandboxed_discord() {
+    let Some(run) = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from) else { return };
+    let link = run.join("discord-ipc-0");
+    if link.exists() {
+        return;
+    }
+    let _ = std::fs::remove_file(&link); // martwe dowiązanie po zamkniętym Discordzie
+    for dir in [
+        "app/com.discordapp.Discord",
+        "app/com.discordapp.DiscordCanary",
+        "app/dev.vencord.Vesktop",
+        "snap.discord",
+        "snap.discord-canary",
+    ] {
+        let target = run.join(dir).join("discord-ipc-0");
+        if target.exists() {
+            let _ = std::os::unix::fs::symlink(&target, &link);
+            return;
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn link_sandboxed_discord() {}
 
 #[cfg(test)]
 mod tests {
