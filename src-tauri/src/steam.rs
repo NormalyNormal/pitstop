@@ -164,7 +164,7 @@ impl Source {
                 let mut cmd = if cfg!(target_os = "windows") {
                     Command::new(self.steam_root.join("steam.exe"))
                 } else {
-                    Command::new("steam")
+                    linux_steam_command(&self.steam_root)
                 };
                 cmd.args(args);
                 Some(cmd)
@@ -227,6 +227,22 @@ impl Source {
         cmd.arg(url);
         spawn_detached(cmd)
     }
+}
+
+/// Linux: Steam z Flatpaka i ze Snapa uruchamia się inaczej niż ten z paczki systemowej.
+fn linux_steam_command(root: &Path) -> Command {
+    let r = root.to_string_lossy();
+    if r.contains("/.var/app/com.valvesoftware.Steam/") {
+        let mut c = Command::new("flatpak");
+        c.args(["run", "com.valvesoftware.Steam"]);
+        return c;
+    }
+    if r.contains("/snap/steam/") {
+        let mut c = Command::new("snap");
+        c.args(["run", "steam"]);
+        return c;
+    }
+    Command::new("steam")
 }
 
 pub fn spawn_detached(mut cmd: Command) -> Result<(), String> {
@@ -300,6 +316,7 @@ pub fn native_steam_root() -> Option<PathBuf> {
         candidates.push(home.join(".steam/steam"));
         candidates.push(home.join(".local/share/Steam"));
         candidates.push(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"));
+        candidates.push(home.join("snap/steam/common/.local/share/Steam"));
     }
     candidates.into_iter().find(|p| p.join("steamapps").is_dir())
 }
@@ -374,7 +391,11 @@ pub fn discover(settings: &Settings) -> Vec<Source> {
         }
     }
 
-    if settings.scan_bottles && !cfg!(target_os = "windows") {
+    if settings.scan_bottles && cfg!(target_os = "linux") {
+        sources.extend(linux_prefixes());
+    }
+
+    if settings.scan_bottles && cfg!(target_os = "macos") {
         if let Some(home) = dirs::home_dir() {
             // CrossOver
             if let Some(app) = find_app(&["CrossOver.app"]) {
@@ -427,6 +448,52 @@ pub fn discover(settings: &Settings) -> Vec<Source> {
     }
 
     sources
+}
+
+/// Linux: Steam dla Windowsa w butelkach Bottles i prefiksach Lutrisa (~/Games/<gra>).
+fn linux_prefixes() -> Vec<Source> {
+    let mut out = Vec::new();
+    let Some(home) = dirs::home_dir() else { return out };
+    let system_wine = crate::winenv::wine_bin();
+
+    for base in [home.join(".local/share/bottles"), home.join(".var/app/com.usebottles.bottles/data/bottles")] {
+        // Bottles trzyma własne wersje Wine w runners/<nazwa>/bin/wine
+        let runner = subdirs(&base.join("runners"))
+            .into_iter()
+            .rev()
+            .map(|r| r.join("bin/wine"))
+            .find(|w| w.is_file())
+            .or_else(|| system_wine.clone());
+        let Some(wine) = runner else { continue };
+        for bottle in subdirs(&base.join("bottles")) {
+            if let Some((root, exe)) = steam_in_prefix(&bottle) {
+                let name = bottle.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                out.push(Source {
+                    id: format!("bottles:{name}"),
+                    label: format!("Bottles · {name}"),
+                    kind: Kind::Wine { prefix: bottle.clone(), wine: wine.clone() },
+                    steam_root: root,
+                    steam_exe_win: exe,
+                });
+            }
+        }
+    }
+
+    if let Some(wine) = system_wine {
+        for prefix in subdirs(&home.join("Games")) {
+            if let Some((root, exe)) = steam_in_prefix(&prefix) {
+                let name = prefix.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                out.push(Source {
+                    id: format!("lutris:{name}"),
+                    label: format!("Lutris · {name}"),
+                    kind: Kind::Wine { prefix: prefix.clone(), wine: wine.clone() },
+                    steam_root: root,
+                    steam_exe_win: exe,
+                });
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

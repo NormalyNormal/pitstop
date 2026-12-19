@@ -217,6 +217,7 @@ function pickInstallSource() {
   const chosen = state.sources.find((s) => s.id === state.settings.defaultInstallSource);
   if (chosen) return chosen;
   // Na Macu gry tylko na Windowsa (np. BeamNG) instalujemy w Steamie z CrossOver/Wine.
+  // Na Linuksie natywny Steam (pierwszy na liście) uruchamia je sam przez Protona.
   if (state.platform === 'macos') {
     return state.sources.find((s) => s.id === 'pitstop')
       ?? state.sources.find((s) => s.kind !== 'native') ?? state.sources[0];
@@ -427,7 +428,7 @@ function renderInstalledGrid() {
       ? `<h3>${t('empty.noWinSteam.title')}</h3>
          <p><button class="btn primary big" data-settings="windows">${t('env.setupCta')}</button></p>
          ${t('empty.noWinSteam.body')}`
-      : t('empty.noSteam'));
+      : t(state.platform === 'linux' ? 'empty.noSteamLinux' : 'empty.noSteam'));
   }
   setEmpty(`<h3>${t('empty.noGames.title')}</h3>
     <p>${myAccounts().length ? t('empty.noGames.withAccount') : t('empty.noGames.noAccount')}</p>`);

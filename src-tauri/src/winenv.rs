@@ -1,12 +1,15 @@
 //! Wbudowane środowisko Windows (Wine) zarządzane przez Pitstopa.
 //!
 //! Układ folderów (w katalogu danych aplikacji):
-//!   windows/wine/      – rozpakowany Wine (buildy Gcenx/macOS_Wine_builds, LGPL)
+//!   windows/wine/      – rozpakowany Wine (macOS: buildy Gcenx/macOS_Wine_builds,
+//!                        Linux: Kron4ek/Wine-Builds; oba na licencji LGPL)
 //!   windows/prefix/    – „dysk C:” Windowsa (WINEPREFIX) ze Steamem dla Windowsa
 //!   windows/steamcmd/  – SteamCMD od Valve (pobieranie gier bez okna Steama)
 //!   windows/dl/        – pliki tymczasowe pobierania
 //!
 //! Na Windowsie Wine nie jest potrzebne: instalowany jest tylko SteamCMD.
+//! Na Linuksie najlepiej działa natywny Steam z Protonem; to środowisko jest opcją dodatkową,
+//! a jeśli w systemie jest już `wine`, Pitstop używa go zamiast pobierać własny.
 
 use serde::Serialize;
 use std::fs;
@@ -18,7 +21,11 @@ use std::time::{Duration, Instant};
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-const WINE_RELEASES: &str = "https://api.github.com/repos/Gcenx/macOS_Wine_builds/releases/latest";
+const WINE_RELEASES: &str = if cfg!(target_os = "linux") {
+    "https://api.github.com/repos/Kron4ek/Wine-Builds/releases/latest"
+} else {
+    "https://api.github.com/repos/Gcenx/macOS_Wine_builds/releases/latest"
+};
 const STEAM_SETUP: &str = "https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe";
 const STEAMCMD_MAC: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz";
 const STEAMCMD_WIN: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
@@ -61,7 +68,23 @@ pub fn wine_bin() -> Option<PathBuf> {
         dirs.sort();
         dirs.iter().find_map(|d| walk(d, depth - 1))
     }
-    walk(&root()?.join("wine"), 7)
+    walk(&root()?.join("wine"), 7).or_else(system_wine)
+}
+
+/// `wine` zainstalowane w systemie (Linux: np. z apt/dnf/pacman).
+fn system_wine() -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .flat_map(|d| [d.join("wine"), d.join("wine64")])
+        .find(|p| p.is_file())
+}
+
+/// Czy Pitstop używa `wine` z systemu, a nie własnej, pobranej kopii.
+fn is_system_wine(p: &Path) -> bool {
+    root().map_or(true, |r| !p.starts_with(r.join("wine")))
 }
 
 pub fn steamcmd_bin() -> Option<PathBuf> {
@@ -103,9 +126,15 @@ pub struct EnvStatus {
 pub fn status() -> EnvStatus {
     let needs_wine = uses_wine();
     let wine = wine_bin().map(|p| {
-        // np. .../wine/Wine Devel.app/... -> "Wine Devel"
+        if is_system_wine(&p) {
+            return tr!("Wine z systemu", "System Wine");
+        }
+        // macOS: .../wine/Wine Devel.app/... -> "Wine Devel"; Linux: .../wine/wine-10.0-staging-amd64/bin/wine
         p.ancestors()
-            .find_map(|a| a.file_name()?.to_str()?.strip_suffix(".app").map(String::from))
+            .find_map(|a| {
+                let n = a.file_name()?.to_str()?;
+                n.strip_suffix(".app").map(String::from).or_else(|| n.starts_with("wine-").then(|| n.to_string()))
+            })
             .unwrap_or_else(|| "Wine".into())
     });
     let prefix = prefix().is_some_and(|p| p.join("system.reg").is_file());
@@ -240,10 +269,13 @@ fn latest_wine_asset() -> Result<(String, String), String> {
             (name.contains(needle) && name.ends_with(".tar.xz")).then(|| (name.to_string(), url.to_string()))
         })
     };
-    pick("wine-devel")
-        .or_else(|| pick("wine-staging"))
-        .or_else(|| pick("wine"))
-        .ok_or_else(|| tr!("Nie znaleziono buildu Wine do pobrania", "No Wine build found to download"))
+    let found = if cfg!(target_os = "linux") {
+        // Kron4ek: wine-<wersja>-staging-amd64.tar.xz, wine-<wersja>-amd64.tar.xz (bez -tkg, -wow64, -x86)
+        pick("-staging-amd64.tar").or_else(|| pick("-amd64.tar"))
+    } else {
+        pick("wine-devel").or_else(|| pick("wine-staging")).or_else(|| pick("wine"))
+    };
+    found.ok_or_else(|| tr!("Nie znaleziono buildu Wine do pobrania", "No Wine build found to download"))
 }
 
 /// Instaluje brakujące elementy środowiska. Można wywołać ponownie, aby dokończyć/naprawić.
@@ -270,7 +302,9 @@ pub fn setup(progress: Progress) -> Result<(), String> {
             extract(&archive, &root.join("wine"))?;
             let _ = fs::remove_file(&archive);
             // pliki pobrane przez aplikację mogą mieć flagę kwarantanny
-            let _ = Command::new("xattr").args(["-dr", "com.apple.quarantine"]).arg(root.join("wine")).status();
+            if cfg!(target_os = "macos") {
+                let _ = Command::new("xattr").args(["-dr", "com.apple.quarantine"]).arg(root.join("wine")).status();
+            }
         }
         let wine = wine_bin().ok_or_else(|| tr!("Nie znaleziono programu wine po rozpakowaniu", "wine binary not found after extraction"))?;
         let prefix = root.join("prefix");

@@ -58,6 +58,9 @@ const I18N = {
       </ol>
       <p>Masz własny prefiks Wine (np. GPTK)? Dodaj go w <b>Ustawieniach</b>.</p>`,
     'empty.noSteam': '<h3>Nie znaleziono Steama</h3><p>Zainstaluj Steama i kliknij <b>Odśwież</b>.</p>',
+    'empty.noSteamLinux': `<h3>Nie znaleziono Steama</h3>
+      <p>Zainstaluj Steama z menedżera pakietów (np. <code>sudo apt install steam</code>) albo z Flathuba (<code>flatpak install flathub com.valvesoftware.Steam</code>), zaloguj się i kliknij <b>Odśwież</b>.</p>
+      <p>Gry tylko na Windowsa, takie jak BeamNG.drive, uruchomisz przez Protona: w Steamie wejdź w <b>Ustawienia → Zgodność</b> i włącz Steam Play dla wszystkich tytułów.</p>`,
     'empty.noGames.title': 'Brak zainstalowanych gier',
     'empty.noGames.withAccount': 'Kliknij <b>Cała biblioteka</b> w panelu bocznym, żeby zobaczyć wszystkie gry z konta i je zainstalować.',
     'empty.noGames.noAccount': 'Zainstaluj gry w Steamie (przycisk <b>Steam</b> obok instalacji w panelu bocznym), a potem kliknij <b>Odśwież</b>.',
@@ -202,6 +205,9 @@ const I18N = {
       </ol>
       <p>Have your own Wine prefix (e.g. GPTK)? Add it in <b>Settings</b>.</p>`,
     'empty.noSteam': '<h3>Steam not found</h3><p>Install Steam and click <b>Refresh</b>.</p>',
+    'empty.noSteamLinux': `<h3>Steam not found</h3>
+      <p>Install Steam from your package manager (e.g. <code>sudo apt install steam</code>) or from Flathub (<code>flatpak install flathub com.valvesoftware.Steam</code>), sign in and click <b>Refresh</b>.</p>
+      <p>Windows-only games such as BeamNG.drive run through Proton: in Steam open <b>Settings → Compatibility</b> and enable Steam Play for all titles.</p>`,
     'empty.noGames.title': 'No installed games',
     'empty.noGames.withAccount': 'Click <b>Full library</b> in the sidebar to see every game on your account and install it.',
     'empty.noGames.noAccount': 'Install games in Steam (the <b>Steam</b> button next to an installation in the sidebar), then click <b>Refresh</b>.',
